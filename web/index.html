@@ -1,0 +1,55 @@
+
+<!doctype html><html><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/>
+<title>ESP32 Bed Lighting</title>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--text:#e6edf3;--muted:#8b949e;--acc:#58a6ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif}
+.wrap{max-width:1000px;margin:20px auto;padding:16px}.card{background:var(--panel);border-radius:14px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}label{display:block;font-size:13px;color:var(--muted)}
+input,select{width:100%;margin-top:6px;background:#0b0f14;color:var(--text);border:1px solid #30363d;border-radius:8px;padding:10px}
+h2{margin:0 0 10px 0}.mode{display:flex;flex-wrap:wrap;gap:8px}.pill{padding:8px 10px;background:#0b0f14;border:1px solid #30363d;border-radius:999px}
+</style></head><body><div class='wrap'>
+<div class='card'><h2>ESP32 Bed Lighting</h2><div class='mode'><div class='pill' id='localIp'>IP: -</div><div class='pill' id='staticIpPill'>Static: -</div></div></div>
+<div class='card'><h2>Sensör Modu</h2><div class='grid'>
+<div><label>Ana Mod</label><select id='mainMode'><option value='0'>Sensör</option><option value='1'>Animasyon</option></select></div>
+<div><label>Sensör Alt Mod</label><select id='sensorSubMode'><option value='0'>Fade</option><option value='1'>Instant</option><option value='2'>Wave In</option></select></div>
+<div><label>LED Sayısı</label><input id='ledCount' type='number' min='1' max='300'/></div>
+<div><label>Sensör Parlaklığı</label><input id='sensorBrightness' type='range' min='1' max='255'/></div>
+<div><label>Oluşma Süresi (sn)</label><input id='sensorTransitionSeconds' type='number' min='1' max='30'/></div>
+<div><label>Yanık Kalma (sn)</label><input id='holdSeconds' type='number' min='1' max='1800'/></div>
+<div><label>Idle Aktif</label><select id='idleEnabled'><option value='true'>Açık</option><option value='false'>Kapalı</option></select></div>
+<div><label>Idle sensörle kesilsin</label><select id='idleInterruptOnSensor'><option value='true'>Evet</option><option value='false'>Hayır</option></select></div>
+<div><label>Idle Parlaklığı</label><input id='idleBrightness' type='range' min='1' max='80'/></div>
+</div></div>
+<div class='card'><h2>Animasyon Modu</h2><div class='grid'>
+<div><label>Animasyon Alt Mod</label><select id='animSubMode'><option value='0'>Static Color</option><option value='1'>Breathing</option><option value='2'>Flow</option><option value='3'>Soft Wave</option><option value='4'>Night Pulse</option><option value='5'>Scroll</option><option value='6'>Wave Fade</option><option value='7'>Wave Color</option><option value='8'>Lerp</option><option value='9'>Sparkle Fade</option><option value='10'>Plasma Drift</option></select></div>
+<div><label>Animasyon Parlaklığı</label><input id='animationBrightness' type='range' min='1' max='255'/></div>
+<div><label>R</label><input id='colorR' type='number' min='0' max='255'/></div>
+<div><label>G</label><input id='colorG' type='number' min='0' max='255'/></div>
+<div><label>B</label><input id='colorB' type='number' min='0' max='255'/></div>
+</div></div>
+<div class='card'><h2>Sistem</h2><div class='grid'>
+<div><label>LDR Aktif</label><select id='ldrEnabled'><option value='true'>Açık</option><option value='false'>Kapalı</option></select></div>
+<div><label>LDR Eşiği</label><input id='ldrThreshold' type='number' min='0' max='4095'/></div>
+<div><label>Watchdog</label><select id='watchdogEnabled'><option value='true'>Açık</option><option value='false'>Kapalı</option></select></div>
+<div><label>Periyodik Reset</label><select id='periodicRestartEnabled'><option value='true'>Açık</option><option value='false'>Kapalı</option></select></div>
+<div><label>Reset Periyodu (dk)</label><input id='periodicRestartMinutes' type='number' min='1' max='10080'/></div>
+</div></div>
+<div class='card'><h2>IP Ayarları</h2><div class='grid'>
+<div><label>Statik IP (fallback)</label><input id='staticIp' type='text' placeholder='192.168.1.88'/></div>
+<div><label>Gateway</label><input id='gateway' type='text' placeholder='192.168.1.1'/></div>
+<div><label>Subnet</label><input id='subnet' type='text' placeholder='255.255.255.0'/></div>
+<div><label>DNS</label><input id='dns' type='text' placeholder='1.1.1.1'/></div>
+</div></div>
+</div>
+<script>
+const ids=['ledCount','sensorBrightness','animationBrightness','colorR','colorG','colorB','sensorTransitionSeconds','holdSeconds','idleEnabled','idleInterruptOnSensor','idleBrightness','mainMode','sensorSubMode','animSubMode','ldrEnabled','ldrThreshold','watchdogEnabled','periodicRestartEnabled','periodicRestartMinutes','staticIp','gateway','subnet','dns'];
+let busy=false;
+function toVal(v){if(v===true||v===false)return String(v);return String(v??'');}
+async function pull(){const st=await (await fetch('/api/settings')).json();for(const k of ids){const el=document.getElementById(k);if(el)el.value=toVal(st[k]);}
+document.getElementById('localIp').innerText='IP: '+st.localIp;document.getElementById('staticIpPill').innerText='Static: '+st.staticIp;}
+async function push(){if(busy)return;busy=true;const p={};for(const k of ids){const el=document.getElementById(k);if(!el)continue;let v=el.value;
+if(v==='true'||v==='false')v=(v==='true'); else if(el.type!=='text' && !Number.isNaN(Number(v))) v=Number(v); p[k]=v;}
+await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});busy=false;}
+window.addEventListener('DOMContentLoaded',()=>{for(const k of ids){const el=document.getElementById(k);if(el)el.addEventListener('change',push);}pull();});
+</script></body></html>
